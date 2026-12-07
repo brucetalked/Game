@@ -1,0 +1,769 @@
+
+
+<!DOCTYPE html>
+
+<html lang="zh-Hant">
+
+<head>
+
+<meta charset="UTF-8">
+
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+
+<title>萬道仙途｜Game</title>
+
+<style>
+
+*{box-sizing:border-box}
+
+body{margin:0;overflow:hidden;background:#101820;color:white;font-family:system-ui,sans-serif;touch-action:none}
+
+#game{position:fixed;inset:0}
+
+#hud{position:fixed;top:10px;left:10px;right:10px;pointer-events:none;text-shadow:0 2px 4px #000}
+
+.panel{background:#07121dcc;border:1px solid #b7a16b88;border-radius:12px;padding:10px;margin-bottom:7px;max-width:360px}
+
+#stats{font-size:13px;line-height:1.8}
+
+#message{color:#ffe4a1;font-size:14px}
+
+#controls{position:fixed;bottom:18px;left:15px;right:15px;display:flex;justify-content:space-between;align-items:end}
+
+#pad{display:grid;grid-template-columns:52px 52px 52px;grid-template-rows:52px 52px 52px;gap:4px}
+
+button{color:white;background:#172c3ddd;border:1px solid #d7c18a;border-radius:13px;font-size:20px;touch-action:none}
+
+button:active{background:#8b6d37}
+
+.padbtn{width:52px;height:52px}
+
+#up{grid-area:1/2}#left{grid-area:2/1}#down{grid-area:2/2}#right{grid-area:2/3}
+
+#actions{display:flex;flex-direction:column;gap:10px;align-items:center}
+
+.action{width:76px;height:64px;font-size:14px}
+
+#attack{background:#7e2929dd}
+
+#realmSelect{position:fixed;inset:0;background:#08121eee;display:flex;align-items:center;justify-content:center;padding:22px}
+
+#menu{width:min(420px,100%);text-align:center}
+
+#menu h1{color:#f2d18c;font-size:32px;margin-bottom:5px}
+
+#menu p{color:#d3dbe1;line-height:1.6}
+
+.choices{display:grid;grid-template-columns:1fr;gap:10px;margin:20px 0}
+
+.choices button{padding:13px;font-size:16px}
+
+#start{width:100%;padding:14px;background:#8c692f}
+
+#hint{font-size:12px;color:#cad2d8}
+
+</style>
+
+</head>
+
+<body>
+
+<div id="game"></div>
+
+<div id="hud" hidden>
+
+  <div class="panel">
+
+    <strong>萬道仙途</strong>　<span id="level">第一關</span>
+
+    <div id="stats"></div>
+
+    <div id="message">探索迷宮，擊敗關底 Boss！</div>
+
+  </div>
+
+</div>
+
+<div id="controls" hidden>
+
+  <div id="pad">
+
+    <button class="padbtn" id="up">▲</button>
+
+    <button class="padbtn" id="left">◀</button>
+
+    <button class="padbtn" id="down">▼</button>
+
+    <button class="padbtn" id="right">▶</button>
+
+  </div>
+
+  <div id="actions">
+
+    <button class="action" id="attack">攻擊</button>
+
+    <button class="action" id="skill">技能</button>
+
+  </div>
+
+</div>
+
+<div id="realmSelect">
+
+  <div id="menu">
+
+    <h1>萬道仙途</h1>
+
+    <p>踏入仙途，突破境界，挑戰迷宮深處的魔王。</p>
+
+    <p>選擇你的修煉流派</p>
+
+    <div class="choices">
+
+      <button data-style="sword">⚔️ 劍修｜近戰攻擊</button>
+
+      <button data-style="mage">☄️ 法修｜遠距法術</button>
+
+      <button data-style="body">🛡️ 體修｜高生命防禦</button>
+
+    </div>
+
+    <button id="start">開始第一關</button>
+
+    <p id="hint">使用方向按鈕移動，攻擊鍵對付附近的敵人。</p>
+
+  </div>
+
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+
+<script>
+
+(() => {
+
+  const $ = id => document.getElementById(id);
+
+  if (!window.THREE) {
+
+    $('hint').textContent = '3D 引擎載入失敗，請檢查網路後重新整理。';
+
+    return;
+
+  }
+
+  const scene = new THREE.Scene();
+
+  scene.background = new THREE.Color(0x101b23);
+
+  scene.fog = new THREE.Fog(0x101b23, 14, 43);
+
+  const camera = new THREE.PerspectiveCamera(
+
+    65, innerWidth / innerHeight, 0.1, 100
+
+  );
+
+  const renderer = new THREE.WebGLRenderer({antialias:true});
+
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6));
+
+  renderer.setSize(innerWidth, innerHeight);
+
+  renderer.shadowMap.enabled = true;
+
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+  $('game').appendChild(renderer.domElement);
+
+  scene.add(new THREE.HemisphereLight(0xbdd9ff, 0x29271d, 2));
+
+  const sun = new THREE.DirectionalLight(0xffe4b0, 2.2);
+
+  sun.position.set(8, 15, 6);
+
+  sun.castShadow = true;
+
+  scene.add(sun);
+
+  const materials = {
+
+    floor: new THREE.MeshStandardMaterial({color:0x39463e,roughness:1}),
+
+    wall: new THREE.MeshStandardMaterial({color:0x66665d,roughness:0.95}),
+
+    stone: new THREE.MeshStandardMaterial({color:0x817e70,roughness:1}),
+
+    player: new THREE.MeshStandardMaterial({color:0x33c8dc,roughness:0.5}),
+
+    sword: new THREE.MeshStandardMaterial({color:0x8ab8ff,metalness:0.7,roughness:0.3}),
+
+    enemy: new THREE.MeshStandardMaterial({color:0xa64237,roughness:0.7}),
+
+    boss: new THREE.MeshStandardMaterial({color:0x6b34a5,roughness:0.5}),
+
+    gold: new THREE.MeshStandardMaterial({color:0xe6bf68,emissive:0x50320a})
+
+  };
+
+  const floor = new THREE.Mesh(
+
+    new THREE.PlaneGeometry(32,32),
+
+    materials.floor
+
+  );
+
+  floor.rotation.x = -Math.PI/2;
+
+  floor.receiveShadow = true;
+
+  scene.add(floor);
+
+  // 迷宮地圖：# 代表牆，. 代表道路
+
+  const map = [
+
+    "################",
+
+    "#..............#",
+
+    "#.####.#####...#",
+
+    "#....#.....#...#",
+
+    "###..#.##..#.#.#",
+
+    "#....#....##.#.#",
+
+    "#.######.....#.#",
+
+    "#........###...#",
+
+    "#.####.#.......#",
+
+    "#......#.#####.#",
+
+    "#.##...#.......#",
+
+    "#....###.###...#",
+
+    "#........#.....#",
+
+    "#.######.#.###.#",
+
+    "#..............#",
+
+    "################"
+
+  ];
+
+  const cell = 2;
+
+  const offset = (map.length-1)*cell/2;
+
+  const walls = [];
+
+  function wallAt(x,z,w=cell,h=2.5,d=cell) {
+
+    const mesh = new THREE.Mesh(
+
+      new THREE.BoxGeometry(w,h,d), materials.wall
+
+    );
+
+    mesh.position.set(x,h/2,z);
+
+    mesh.castShadow = true;
+
+    mesh.receiveShadow = true;
+
+    scene.add(mesh);
+
+    walls.push({x,z,w,d});
+
+  }
+
+  map.forEach((row,r) => {
+
+    [...row].forEach((ch,c) => {
+
+      const x=c*cell-offset, z=r*cell-offset;
+
+      if(ch==='#') wallAt(x,z);
+
+      else if((r*7+c*11)%13===0){
+
+        const rock=new THREE.Mesh(
+
+          new THREE.DodecahedronGeometry(.35),
+
+          materials.stone
+
+        );
+
+        rock.position.set(x,.3,z);
+
+        scene.add(rock);
+
+      }
+
+    });
+
+  });
+
+  const player = new THREE.Group();
+
+  const body = new THREE.Mesh(
+
+    new THREE.CapsuleGeometry(.38,.65,4,8), materials.player
+
+  );
+
+  body.position.y=.8;
+
+  body.castShadow=true;
+
+  player.add(body);
+
+  const head = new THREE.Mesh(
+
+    new THREE.SphereGeometry(.24,12,10),
+
+    new THREE.MeshStandardMaterial({color:0xe5c6a1})
+
+  );
+
+  head.position.y=1.45;
+
+  player.add(head);
+
+  const blade = new THREE.Mesh(
+
+    new THREE.BoxGeometry(.09,.7,.12), materials.sword
+
+  );
+
+  blade.position.set(.45,.85,-.1);
+
+  blade.rotation.z=-.35;
+
+  player.add(blade);
+
+  scene.add(player);
+
+  const enemies=[];
+
+  let boss=null;
+
+  let style='sword', started=false, ended=false;
+
+  let hp=100, qi=0, realm=0, kills=0, level=1;
+
+  let timeLeft=300, last=0, attackWait=0, skillWait=0;
+
+  const realms=['練氣','築基','金丹','元嬰','化神','煉虛','合體','大乘'];
+
+  const input={};
+
+  const buttons={
+
+    up:'up',down:'down',left:'left',right:'right'
+
+  };
+
+  Object.keys(buttons).forEach(key=>{
+
+    const el=$(buttons[key]);
+
+    const code=buttons[key];
+
+    el.addEventListener('pointerdown',e=>{
+
+      e.preventDefault();input[code]=true;
+
+      el.setPointerCapture(e.pointerId);
+
+    });
+
+    ['pointerup','pointercancel','lostpointercapture'].forEach(ev=>{
+
+      el.addEventListener(ev,()=>input[code]=false);
+
+    });
+
+  });
+
+  function addEnemy(x,z,isBoss=false){
+
+    const mesh=new THREE.Mesh(
+
+      new THREE.DodecahedronGeometry(isBoss?0.85:0.48,1),
+
+      isBoss?materials.boss:materials.enemy
+
+    );
+
+    mesh.position.set(x,isBoss?1.05:.55,z);
+
+    mesh.castShadow=true;
+
+    scene.add(mesh);
+
+    const enemy={mesh,x,z,hp:isBoss?100:30,max:isBoss?100:30,
+
+      boss:isBoss,attack:0};
+
+    enemies.push(enemy);
+
+    if(isBoss) boss=enemy;
+
+  }
+
+  // 放置怪物於道路上
+
+  addEnemy(-8,-8);
+
+  addEnemy(4,-8);
+
+  addEnemy(-8,4);
+
+  addEnemy(8,6);
+
+  addEnemy(12,12,true);
+
+  function blocked(x,z,r=.48){
+
+    return walls.some(w =>
+
+      Math.abs(x-w.x)<w.w/2+r &&
+
+      Math.abs(z-w.z)<w.d/2+r
+
+    );
+
+  }
+
+  function updateHUD(){
+
+    $('stats').innerHTML =
+
+      `流派：${style==='sword'?'劍修':style==='mage'?'法修':'體修'}<br>`+
+
+      `境界：${realms[realm]}　修為：${qi}<br>`+
+
+      `生命：${Math.max(0,Math.ceil(hp))}　擊敗：${kills}<br>`+
+
+      `剩餘時間：${Math.max(0,Math.ceil(timeLeft))} 秒`;
+
+  }
+
+  function say(text){$('message').textContent=text;}
+
+  function hitEnemy(enemy,damage){
+
+    enemy.hp-=damage;
+
+    enemy.mesh.material=materials.gold;
+
+    setTimeout(()=>{
+
+      if(enemy.mesh) enemy.mesh.material=enemy.boss?materials.boss:materials.enemy;
+
+    },120);
+
+    if(enemy.hp<=0){
+
+      scene.remove(enemy.mesh);
+
+      enemy.mesh=null;
+
+      kills++;
+
+      qi+=enemy.boss?60:15;
+
+      say(enemy.boss?'擊敗 Boss！本關通關！':'擊敗敵人，獲得修為！');
+
+      if(enemy.boss){
+
+        ended=true;
+
+        say('恭喜通關！你已擊敗本關 Boss。');
+
+      }
+
+      if(qi>=100 && realm<realms.length-1){
+
+        qi-=100;
+
+        realm++;
+
+        hp=Math.min(100+realm*20,hp+25);
+
+        say('境界突破！你已達到'+realms[realm]+'境。');
+
+      }
+
+    }
+
+    updateHUD();
+
+  }
+
+  function attack(){
+
+    if(!started||ended||attackWait>0)return;
+
+    attackWait=.45;
+
+    const range=style==='mage'?6:style==='body'?2.5:3;
+
+    const damage=style==='sword'?25:style==='mage'?20:35;
+
+    let target=null,dist=range;
+
+    enemies.forEach(e=>{
+
+      if(!e.mesh)return;
+
+      const d=Math.hypot(e.mesh.position.x-player.position.x,
+
+                         e.mesh.position.z-player.position.z);
+
+      if(d<dist){dist=d;target=e;}
+
+    });
+
+    if(target){
+
+      hitEnemy(target,damage+realm*5);
+
+    }else{
+
+      say('附近沒有敵人。');
+
+    }
+
+  }
+
+  function skill(){
+
+    if(!started||ended||skillWait>0)return;
+
+    skillWait=4;
+
+    if(style==='mage'){
+
+      enemies.forEach(e=>{
+
+        if(e.mesh && Math.hypot(e.x-player.position.x,e.z-player.position.z)<7)
+
+          hitEnemy(e,35+realm*5);
+
+      });
+
+      say('法術爆發！');
+
+    }else if(style==='body'){
+
+      hp=Math.min(100+realm*20,hp+25);
+
+      say('體修運功，恢復生命！');
+
+      updateHUD();
+
+    }else{
+
+      enemies.forEach(e=>{
+
+        if(e.mesh && Math.hypot(e.x-player.position.x,e.z-player.position.z)<4)
+
+          hitEnemy(e,40+realm*5);
+
+      });
+
+      say('劍氣斬！');
+
+    }
+
+  }
+
+  $('attack').addEventListener('pointerdown',e=>{e.preventDefault();attack();});
+
+  $('skill').addEventListener('pointerdown',e=>{e.preventDefault();skill();});
+
+  document.querySelectorAll('[data-style]').forEach(btn=>{
+
+    btn.addEventListener('click',()=>{
+
+      style=btn.dataset.style;
+
+      document.querySelectorAll('[data-style]').forEach(b=>b.style.outline='');
+
+      btn.style.outline='3px solid #f2d18c';
+
+    });
+
+  });
+
+  $('start').addEventListener('click',()=>{
+
+    started=true;
+
+    $('realmSelect').style.display='none';
+
+    $('hud').hidden=false;
+
+    $('controls').hidden=false;
+
+    player.position.set(-12,0,-12);
+
+    last=performance.now();
+
+    updateHUD();
+
+  });
+
+  function update(dt){
+
+    attackWait=Math.max(0,attackWait-dt);
+
+    skillWait=Math.max(0,skillWait-dt);
+
+    if(!started||ended)return;
+
+    timeLeft-=dt;
+
+    if(timeLeft<=0){
+
+      timeLeft=0;ended=true;say('時間到！本次試煉結束。');
+
+    }
+
+    const speed=4.3+realm*.12;
+
+    let dx=0,dz=0;
+
+    if(input.up)dz-=1;
+
+    if(input.down)dz+=1;
+
+    if(input.left)dx-=1;
+
+    if(input.right)dx+=1;
+
+    const len=Math.hypot(dx,dz)||1;
+
+    dx=dx/len*speed*dt;
+
+    dz=dz/len*speed*dt;
+
+    if(!blocked(player.position.x+dx,player.position.z))
+
+      player.position.x+=dx;
+
+    if(!blocked(player.position.x,player.position.z+dz))
+
+      player.position.z+=dz;
+
+    if(dx||dz) player.rotation.y=Math.atan2(-dx,-dz);
+
+    enemies.forEach(e=>{
+
+      if(!e.mesh)return;
+
+      e.mesh.rotation.y+=dt*.7;
+
+      const ex=player.position.x-e.mesh.position.x;
+
+      const ez=player.position.z-e.mesh.position.z;
+
+      const d=Math.hypot(ex,ez);
+
+      if(d>1.5 && d<9){
+
+        const step=(e.boss?1.2:1.6)*dt;
+
+        const nx=e.mesh.position.x+ex/d*step;
+
+        const nz=e.mesh.position.z+ez/d*step;
+
+        if(!blocked(nx,e.mesh.position.z,.35))e.mesh.position.x=nx;
+
+        if(!blocked(e.mesh.position.x,nz,.35))e.mesh.position.z=nz;
+
+        e.x=e.mesh.position.x;e.z=e.mesh.position.z;
+
+      }
+
+      e.attack-=dt;
+
+      if(d<1.5 && e.attack<=0){
+
+        hp-=e.boss?12:5;
+
+        e.attack=1.2;
+
+        if(style==='body')hp+=2;
+
+        if(hp<=0){
+
+          hp=0;ended=true;say('你已倒下，請重新整理遊戲再試一次。');
+
+        }
+
+        updateHUD();
+
+      }
+
+    });
+
+    camera.position.set(
+
+      player.position.x,
+
+      player.position.y+7,
+
+      player.position.z+8
+
+    );
+
+    camera.lookAt(player.position.x,player.position.y,player.position.z);
+
+    updateHUD();
+
+  }
+
+  function loop(now){
+
+    requestAnimationFrame(loop);
+
+    const dt=Math.min((now-last)/1000||0,.05);
+
+    last=now;
+
+    update(dt);
+
+    renderer.render(scene,camera);
+
+  }
+
+  addEventListener('resize',()=>{
+
+    camera.aspect=innerWidth/innerHeight;
+
+    camera.updateProjectionMatrix();
+
+    renderer.setSize(innerWidth,innerHeight);
+
+  });
+
+  requestAnimationFrame(loop);
+
+})();
+
+</script>
+
+</body>
+
+</html>
