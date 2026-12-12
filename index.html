@@ -129,6 +129,12 @@ function resetDungeon(){startGame();}
 $('start').addEventListener('click',startGame);
 function update(dt){attackWait=Math.max(0,attackWait-dt);skillWait=Math.max(0,skillWait-dt);for(const m of motes){m.position.y+=Math.sin(performance.now()*.001+m.position.x)*dt*.08;if(m.position.y>3.7)m.position.y=.3;}for(let i=effectMeshes.length-1;i>=0;i--){const ef=effectMeshes[i];ef.life-=dt;ef.mesh.scale.multiplyScalar(1+dt*3);ef.mesh.material.opacity=Math.max(0,ef.life/ef.max);if(ef.life<=0){scene.remove(ef.mesh);ef.mesh.geometry.dispose();ef.mesh.material.dispose();effectMeshes.splice(i,1);}}
 ;
+if(screen==='cave'){renderCave();return;}
+if(screen!=='game'||!started||ended)return;
+const speed=4.4+data.realm*.08;
+let forward=-joy.dy,side=joy.dx;
+const mag=Math.hypot(forward,side);
+if(mag>1){forward/=mag;side/=mag;}
 const yaw=player.rotation.y;
 const dx=(side*Math.cos(yaw)+forward*Math.sin(yaw))*speed*dt;
 const dz=(side*Math.sin(yaw)-forward*Math.cos(yaw))*speed*dt;
@@ -143,6 +149,7 @@ camera.position.set(player.position.x,1.52,player.position.z);
 const look=new THREE.Vector3(player.position.x+Math.sin(player.rotation.y)*Math.cos(viewPitch)*4,1.52+Math.sin(viewPitch)*4,player.position.z-Math.cos(player.rotation.y)*Math.cos(viewPitch)*4);
 camera.lookAt(look);
 weapon.visible=style!=='mage';
+}
 addEventListener('resize',()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setPixelRatio(Math.min(devicePixelRatio||1,1.5));renderer.setSize(innerWidth,innerHeight);});document.addEventListener('visibilitychange',()=>{if(document.hidden){accrue();save();}else{accrue();if(screen==='cave')renderCave();}});addEventListener('pagehide',()=>{accrue();save();});
 // Keep cultivation ticking and UI values current while screens are open.
 setInterval(()=>{accrue();if(screen==='cave')renderCave();if(screen==='game')updateHUD();},1000);
